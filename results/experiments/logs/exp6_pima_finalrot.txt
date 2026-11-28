@@ -1,0 +1,12 @@
+Results for 'exp6_pima_finalrot' (5 splits, 8 features, quick=False)
+  Always-guess floor : 65.10%
+  Accuracy           : 64.20% +/- 4.36%
+  Balanced accuracy  : 62.03% +/- 5.58%
+  Macro F1           : 61.48% +/- 5.27%
+  Train time / split : 487.0117s +/- 199.2543s
+  Saved CSV          : C:\Users\Lenovo\dev\Quantum Computing Competition\Quantum\results\experiments\exp6_pima_finalrot.csv
+  Started            : 2026-11-28 19:02 +0200
+  Finished           : 2026-11-28 19:43 +0200
+  Winning settings   : ['{"epochs": 40, "lr": 0.05}', '{"epochs": 40, "lr": 0.02}', '{"epochs": 40, "lr": 0.02}', '{"epochs": 40, "lr": 0.02}', '{"epochs": 40, "lr": 0.02}']
+  Settings grid      : {"lr": [0.02, 0.05], "epochs": [20, 40]}
+  Prediction written : 2026-11-28 18:58 +0200 (notes/EXPERIMENTS_D.md, commit 2666c9b)
