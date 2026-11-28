@@ -849,13 +849,112 @@ def report_exp6c() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# experiment 6, run D (added after seeing results): final rotation on Pima
+# --------------------------------------------------------------------------- #
+EXP6D_NAME = "exp6_pima_finalrot"
+EXP6D_PREDICTION = "2026-11-28 18:58 +0200 (notes/EXPERIMENTS_D.md, commit 2666c9b)"
+
+
+def _exp6d_factory():
+    return make_model(encoding="zz", final_rotation=True)  # cable_ranges left at None
+
+
+def run_exp6d(quick: bool) -> None:
+    """Pima, ZZ, 8 columns, 2 layers, PARAM_GRID, first 5 exams; only final_rotation changes."""
+    _run(
+        EXP6D_NAME,
+        _exp6d_factory,
+        quick=quick,
+        command="python -m src.run_exp_d exp6d",
+        n_features=8,
+        n_splits_to_run=EXPERIMENT_EVAL_SPLITS,
+        manifest={
+            "experiment": "6 run D (final rotation, Pima; added after seeing results)",
+            "changed": "final_rotation=True: one extra trainable qml.Rot (3 angles) on wire 0 "
+                       "before <Z0>",
+            "same": "ZZ encoding, 2 layers, default ranges (cable_ranges=None), PARAM_GRID, "
+                    "8 columns, first 5 exams, seed 42, evaluate() defaults as the main run",
+            "exams": "first 5 exams (splits 0-4)",
+            "columns": "8",
+            "encoding": "zz",
+            "layers": "2 (+ final Rot)",
+            "tuning": "4 combinations per exam (3-fold inner GridSearchCV)",
+            "baseline": "first 5 rows of results/vqc_zz_25.csv (ZZ) and of results/logreg.csv, "
+                        "in memory",
+        },
+    )
+    if not quick:
+        with (LOG_DIR / f"{EXP6D_NAME}.txt").open("a", encoding="utf-8") as fh:
+            fh.write(f"  Prediction written : {EXP6D_PREDICTION}\n")
+
+
+def report_exp6d() -> None:
+    from sklearn.metrics import balanced_accuracy_score
+
+    from src.data import load_pima
+    from src.evaluate import ZERO_AS_MISSING_COLS, _build_pipeline, get_splits
+
+    d_run = pd.read_csv(EXP_DIR / f"{EXP6D_NAME}.csv")
+    zz = _baseline_first5()
+    lr = pd.read_csv(MAIN_LOGREG).head(EXPERIMENT_EVAL_SPLITS)
+    for label, d in (("main ZZ VQC", zz), ("logistic regression", lr)):
+        same = (d["split"].tolist() == d_run["split"].tolist()
+                and d["n_train"].tolist() == d_run["n_train"].tolist()
+                and d["n_test"].tolist() == d_run["n_test"].tolist())
+        print(f"split ids / sizes match {label}: {same}  {d['split'].tolist()}")
+
+    print("\nMean +/- spread (balanced accuracy, 5 exams):")
+    for label, d in (("main ZZ VQC (first 5)", zz), ("logistic regression (first 5)", lr),
+                     ("run D (final rotation)", d_run)):
+        ba = d["balanced_accuracy"]
+        print(f"  {label:30s} {ba.mean():.4f} +/- {ba.std(ddof=1):.4f}   "
+              f"time/exam {d['train_time_sec'].mean():.1f} s +/- {d['train_time_sec'].std(ddof=1):.1f}")
+
+    rows = []
+    for label, other in (("main ZZ VQC (first 5)", zz), ("logistic regression (first 5)", lr)):
+        res = compare_models(d_run, other, metric="balanced_accuracy")
+        rows.append({"model_a": EXP6D_NAME, "model_b": label, "mean_a": res["mean_a"],
+                     "std_a": float(d_run["balanced_accuracy"].std(ddof=1)), "mean_b": res["mean_b"],
+                     "std_b": float(other["balanced_accuracy"].std(ddof=1)),
+                     "mean_diff_a_minus_b": res["mean_diff"], "t_stat": res["t_stat"],
+                     "df": res["df"], "p_value": res["p_value"], "conclusion": res["conclusion"]})
+    table = pd.DataFrame(rows)
+    out = EXP_DIR / "exp6_pima_finalrot_comparison.csv"
+    _refuse_if_exists(out)
+    table.to_csv(out, index=False)
+    print()
+    with pd.option_context("display.width", 250, "display.max_colwidth", 60):
+        print(table.drop(columns=["model_a"]).round(4).to_string(index=False))
+
+    print("\nPer exam (balanced accuracy, winning settings, time):")
+    print(pd.DataFrame({"exam": d_run["split"], "main_zz": zz["balanced_accuracy"].round(4),
+                        "run_D": d_run["balanced_accuracy"].round(4),
+                        "D_settings": d_run["best_params"],
+                        "D_time_s": d_run["train_time_sec"].round(0)}).to_string(index=False))
+
+    X, y = load_pima()
+    y = np.asarray(y)
+    train_idx, test_idx = get_splits(X, y)[0]
+    params = json.loads(d_run["best_params"].iloc[0])
+    pipe = _build_pipeline(_exp6d_factory, 8, ZERO_AS_MISSING_COLS)
+    pipe.set_params(**{f"clf__{k}": v for k, v in params.items()})
+    pipe.fit(X.iloc[train_idx], y[train_idx])
+    train_ba = balanced_accuracy_score(y[train_idx], pipe.predict(X.iloc[train_idx]))
+    test_ba = balanced_accuracy_score(y[test_idx], pipe.predict(X.iloc[test_idx]))
+    saved = float(d_run["balanced_accuracy"].iloc[0])
+    print(f"\nExam 0 run D, settings {params}: training patients {train_ba:.4f} | "
+          f"test {test_ba:.4f} (saved {saved:.4f}, match: {abs(test_ba - saved) < 1e-12})")
+
+
+# --------------------------------------------------------------------------- #
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", choices=["exp3", "exp3-report", "exp1", "exp1-dials",
                                          "exp1-report", "exp2", "exp2-report", "exp5-refs",
                                          "exp5-vqc", "exp5-vqc-report", "exp6",
-                                         "exp6-report", "exp6c", "exp6c-report"])
+                                         "exp6-report", "exp6c", "exp6c-report",
+                                         "exp6d", "exp6d-report"])
     parser.add_argument("--enc", choices=["zz", "angle"], help="encoding for exp5-vqc")
     parser.add_argument("--run", choices=sorted(EXP6), help="exp6 run: A or B")
     parser.add_argument("--quick", action="store_true")
@@ -889,6 +988,10 @@ def main() -> None:
         run_exp6c(args.quick)
     elif args.task == "exp6c-report":
         report_exp6c()
+    elif args.task == "exp6d":
+        run_exp6d(args.quick)
+    elif args.task == "exp6d-report":
+        report_exp6d()
 
 
 if __name__ == "__main__":
