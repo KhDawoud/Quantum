@@ -456,3 +456,77 @@ I expect neither 1 nor 3 layers to change the ZZ VQC's balanced accuracy on Pima
 3 layers (51 live dials): about the same on test patients, but possibly a higher score on its own training patients for exam 0, since the earlier 20-patient check showed deeper circuits fit training data better.
 
 Reason (hypothesis): run C added live dials (28 to 38) with no effect, and run D's readout rotation also had none, while changing the encoding did (experiment 3). So I think the ZZ encoding is the main limit on Pima, not the depth. Note: in PennyLane's default, going to 3 layers also adds a new cable pattern (spacing 3), so this experiment changes depth and wiring together. If 3 layers rises by 4 points or more, I'll conclude depth (or the wiring that comes with it) was also a limit.
+### Experiment 4 setup (circuit depth)
+- **Label:** experiment 4 was planned as a spare in `PROJECT_CONTEXT.md` ("Circuit Depth: VQC with 1, 2, 3 layers") and was **run after seeing results** (the main results and experiments 1, 2, 3, 5 and 6). The main 25-exam table is unchanged.
+- **What changed:** the number of trainable layers, `n_layers` 2 -> 1 and 2 -> 3. PennyLane's default wiring changes with depth (CNOT spacing (1) at 1 layer, (1, 2) at 2 layers, (1, 2, 3) at 3 layers), so going to 3 layers adds a layer and a new wiring pattern together.
+- **What stayed the same:** Pima, ZZ encoding, all 8 columns (8 qubits), `final_rotation` off, `cable_ranges` default, reading qubit 0, the usual `PARAM_GRID` (lr {0.02, 0.05} x epochs {20, 40}, 4 combinations tuned per exam by 3-fold inner GridSearchCV), seed 42, first 5 exams (`n_splits_to_run=EXPERIMENT_EVAL_SPLITS`), and every other `evaluate()` argument as in the main run. No model code was changed (`n_layers` already existed).
+- **Live dials** (printed check before the runs, not saved as a result; same gradient check as experiment 1, 8 qubits; ZZ and angle gave the same counts):
+
+| Layers | Default wiring | Live dials | Per layer, first to last |
+|---|---|---|---|
+| 1 | (1) | 14 of 24 | 14 |
+| 2 (main run) | (1, 2) | 28 of 48 | 22, 6 |
+| 3 | (1, 2, 3) | 51 of 72 | 24, 21, 6 |
+
+- **Baselines (saved files, not re-run):** 2 layers = the first 5 rows of `results/vqc_zz_25.csv`; logistic regression = the first 5 rows of `results/logreg.csv`; split ids 0-4 and training/test sizes match both runs.
+- **Script:** `src/run_exp_d.py` (`exp4 --layers 1`, `exp4 --layers 3`, `exp4-report`); both runs started from code commit `f870e9a`. A 1-exam quick check per depth ran in a scratch folder first, was deleted, and its numbers were not used.
+- **Runs** (from `results/experiments/logs/`), one after the other, 2026-11-28 +0200: 1 layer 20:05-20:20; 3 layers 20:20-22:22. The prediction above was written at 19:59 and committed (`4024736`, 20:07:47) during the 1-layer run, before any result existed.
+- **Cut-off:** the planned cut-off was 21:45. The automatic stop failed (on Windows it stopped only the `.venv` launcher, not the Python process doing the training), and when this was found after 21:45 I chose to let the 3-layer run finish rather than stop it. Its scores are complete and valid (all 5 exams, same code and seed; the exam-0 rebuild below matched exactly).
+
+### Experiment 4 results (Pima, same 5 exams; mean +/- spread across exams)
+
+| Model | Live dials | Balanced accuracy | Accuracy | Time per exam |
+|---|---|---|---|---|
+| Logistic regression (first 5 exams) | - | 74.00% +/- 3.83 | 74.60% | 0.2 s |
+| **1 layer** | 14 | **54.56% +/- 3.85** | 58.20% | 182.9 s +/- 45.3 |
+| 2 layers, main ZZ VQC (first 5 exams) | 28 | 61.43% +/- 2.76 | 64.19% | 360.6 s |
+| **3 layers** | 51 | **60.14% +/- 5.29** | 63.41% | not usable (see limits); median 418 s |
+
+| Comparison (balanced accuracy, compare_models, df = 4) | Difference | p-value | Verdict (as returned) |
+|---|---|---|---|
+| 1 layer vs 2 layers | -6.86 points | 0.1916 | no significant difference found |
+| 1 layer vs logistic regression | -19.44 points | 0.0162 | significant difference found (p < 0.05) |
+| 3 layers vs 2 layers | -1.28 points | 0.7569 | no significant difference found |
+| 3 layers vs logistic regression | -13.86 points | 0.0198 | significant difference found (p < 0.05) |
+
+Full table: `results/experiments/exp4_depth_comparison.csv` (recomputed from the saved CSVs; identical). With only 5 exams these tests have little power: 1 layer is about 7 points below 2 layers, but that is not significant.
+
+Per exam (balanced accuracy) and winning settings:
+
+| Exam | 2 layers | 1 layer | 1-layer settings | 3 layers | 3-layer settings |
+|---|---|---|---|---|---|
+| 0 | 0.584 | 0.602 | 40 epochs, lr 0.05 | 0.577 | 20, 0.05 |
+| 1 | 0.652 | 0.497 | 40, 0.02 | 0.652 | 40, 0.05 |
+| 2 | 0.624 | 0.539 | 40, 0.05 | 0.555 | 20, 0.02 |
+| 3 | 0.591 | 0.559 | 20, 0.02 | 0.665 | 20, 0.02 |
+| 4 | 0.621 | 0.531 | 20, 0.05 | 0.558 | 40, 0.05 |
+
+1 layer was below 2 layers in 4 of 5 exams (exam 1 at 0.497, below the 50% floor); 3 layers was higher or equal in 2 exams and lower in 3.
+
+Underfitting check, exam 0 only: each depth's winning model was rebuilt on its 614 training patients (same pipeline and seed; both rebuilt models' test scores matched the saved ones exactly) and scored on those same patients.
+
+| Depth (exam 0 settings) | Balanced accuracy on its own training patients | On test patients |
+|---|---|---|
+| 1 layer (40 epochs, lr 0.05) | 0.5844 | 0.6020 |
+| 2 layers (20 epochs, lr 0.02; from the earlier diagnostic in `notes/DESIGN_D.md`) | 0.604 | 0.584 |
+| 3 layers (20 epochs, lr 0.05) | 0.6693 | 0.5772 |
+
+No figure was made for experiment 4.
+
+### Experiment 4 against my prediction
+Prediction (19:59, written before any depth run): "I expect neither 1 nor 3 layers to change the ZZ VQC's balanced accuracy on Pima by 4 points or more from 2 layers (61.4%, first 5 exams); within 3 points means no clear change."
+- **3 layers: held.** -1.28 points, within 3 points (no clear change), no significant difference found (p = 0.7569).
+- **1 layer: did not hold.** -6.86 points, more than the 4 points I said it would not reach; I had expected "about the same as 2 layers or slightly lower". The difference is not significant with 5 exams (p = 0.1916).
+- **3 layers on exam 0's own training patients:** I said possibly higher; it was higher (0.669 against 0.604 at 2 layers), while its test score was not (0.577 against 0.584).
+- **My rule** ("if 3 layers rises by 4 points or more, I'll conclude depth was also a limit"): not triggered.
+
+### Experiment 4: what this means (2-3 sentences)
+On Pima, going from 2 to 3 layers (28 to 51 live dials) did not raise the ZZ VQC's test score, and going down to 1 layer (14 live dials) lowered it by about 7 points (not significant with 5 exams); all three depths stay well below logistic regression. At 3 layers exam 0 scored clearly higher on its own training patients than on test patients (0.669 against 0.577), the first such gap we have seen for the ZZ VQC. **Hypotheses, not shown:** 1 layer may be too limited to learn much (on exam 1 it did no better than guessing), and 3 layers may start fitting its training patients without generalising (one exam only); together with runs C and D this fits the idea that the ZZ encoding, not depth or the number of live dials, is the main limit on Pima, but none of these runs tests the encoding directly.
+
+### Experiment 4: honest limits
+- Run after seeing results, although planned as a spare in `PROJECT_CONTEXT.md`.
+- 5 exams only, so low power: the 1-layer drop of about 7 points is not significant.
+- Going to 3 layers also changes the wiring (PennyLane's default adds CNOT spacing 3), so depth and wiring were not separated.
+- The 3-layer run finished at 22:22, after the planned 21:45 cut-off (the automatic stop failed; I chose to let it finish).
+- **The 3-layer time per exam is not usable:** exams 0 and 2 took 2727 s and 3466 s while the laptop gave the run little CPU (cause **unverified**, possibly sleep or power saving); the other three exams took 345-418 s. The scores are not affected.
+- The underfitting check is exam 0 only, and the depths chose different settings on exam 0.
