@@ -947,6 +947,117 @@ def report_exp6d() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# experiment 4: circuit depth (planned spare; run after seeing results)
+# --------------------------------------------------------------------------- #
+EXP4_PREDICTION = "2026-11-28 19:59 (as written in notes/EXPERIMENTS_D.md; date added from the day)"
+EXP4_LIVE = {1: "14 of 24", 2: "28 of 48", 3: "51 of 72"}
+
+
+def exp4_name(layers: int) -> str:
+    return f"exp4_depth_L{layers}"
+
+
+def run_exp4(layers: int, quick: bool) -> None:
+    """Pima, ZZ, 8 columns, PARAM_GRID, first 5 exams; only n_layers changes (1 or 3)."""
+    if layers not in (1, 3):
+        sys.exit("exp4 needs --layers 1 or --layers 3 (2 layers is the main-run baseline)")
+    _run(
+        exp4_name(layers),
+        lambda: make_model(encoding="zz", n_layers=layers),
+        quick=quick,
+        command=f"python -m src.run_exp_d exp4 --layers {layers}",
+        n_features=8,
+        n_splits_to_run=EXPERIMENT_EVAL_SPLITS,
+        manifest={
+            "experiment": "4 (circuit depth; planned spare, run after seeing results)",
+            "changed": f"n_layers 2 -> {layers} (PennyLane default ranges per layer; live dials "
+                       f"{EXP4_LIVE[layers]})",
+            "same": "ZZ encoding, 8 columns, final_rotation off, cable_ranges default, PARAM_GRID, "
+                    "read qubit 0, first 5 exams, seed 42, evaluate() defaults as the main run",
+            "exams": "first 5 exams (splits 0-4)",
+            "columns": "8",
+            "encoding": "zz",
+            "layers": str(layers),
+            "tuning": "4 combinations per exam (3-fold inner GridSearchCV)",
+            "baseline": "first 5 rows of results/vqc_zz_25.csv (2 layers) and of "
+                        "results/logreg.csv, in memory",
+        },
+    )
+    if not quick:
+        with (LOG_DIR / f"{exp4_name(layers)}.txt").open("a", encoding="utf-8") as fh:
+            fh.write(f"  Prediction written : {EXP4_PREDICTION}\n")
+
+
+def report_exp4() -> None:
+    from sklearn.metrics import balanced_accuracy_score
+
+    from src.data import load_pima
+    from src.evaluate import ZERO_AS_MISSING_COLS, _build_pipeline, get_splits
+
+    zz = _baseline_first5()
+    lr = pd.read_csv(MAIN_LOGREG).head(EXPERIMENT_EVAL_SPLITS)
+    runs = {L: pd.read_csv(EXP_DIR / f"{exp4_name(L)}.csv") for L in (1, 3)
+            if (EXP_DIR / f"{exp4_name(L)}.csv").exists()}
+    if not runs:
+        sys.exit("no experiment 4 result files found")
+
+    for L, d in runs.items():
+        for label, b in (("2-layer main ZZ VQC", zz), ("logistic regression", lr)):
+            same = (b["split"].tolist() == d["split"].tolist()
+                    and b["n_train"].tolist() == d["n_train"].tolist()
+                    and b["n_test"].tolist() == d["n_test"].tolist())
+            print(f"{L} layer(s): split ids / sizes match {label}: {same}")
+
+    print("\nMean +/- spread (balanced accuracy, 5 exams):")
+    rows_print = [("logistic regression (first 5)", lr), ("2 layers, main ZZ VQC (first 5)", zz)]
+    rows_print += [(f"{L} layer(s)", d) for L, d in runs.items()]
+    for label, d in rows_print:
+        ba = d["balanced_accuracy"]
+        print(f"  {label:32s} {ba.mean():.4f} +/- {ba.std(ddof=1):.4f}   "
+              f"time/exam {d['train_time_sec'].mean():.1f} s +/- {d['train_time_sec'].std(ddof=1):.1f}")
+
+    rows = []
+    for L, d in runs.items():
+        for label, other in (("2 layers, main ZZ VQC (first 5)", zz),
+                             ("logistic regression (first 5)", lr)):
+            res = compare_models(d, other, metric="balanced_accuracy")
+            rows.append({"model_a": exp4_name(L), "model_b": label, "mean_a": res["mean_a"],
+                         "std_a": float(d["balanced_accuracy"].std(ddof=1)),
+                         "mean_b": res["mean_b"],
+                         "std_b": float(other["balanced_accuracy"].std(ddof=1)),
+                         "mean_diff_a_minus_b": res["mean_diff"], "t_stat": res["t_stat"],
+                         "df": res["df"], "p_value": res["p_value"],
+                         "conclusion": res["conclusion"]})
+    table = pd.DataFrame(rows)
+    out = EXP_DIR / "exp4_depth_comparison.csv"
+    _refuse_if_exists(out)
+    table.to_csv(out, index=False)
+    print()
+    with pd.option_context("display.width", 250, "display.max_colwidth", 60):
+        print(table.round(4).to_string(index=False))
+
+    X, y = load_pima()
+    y = np.asarray(y)
+    train_idx, test_idx = get_splits(X, y)[0]
+    for L, d in runs.items():
+        print(f"\n{L} layer(s) per exam (balanced accuracy, winning settings, time):")
+        print(pd.DataFrame({"exam": d["split"], "2_layers": zz["balanced_accuracy"].round(4),
+                            f"{L}_layers": d["balanced_accuracy"].round(4),
+                            "settings": d["best_params"],
+                            "time_s": d["train_time_sec"].round(0)}).to_string(index=False))
+        params = json.loads(d["best_params"].iloc[0])
+        pipe = _build_pipeline(lambda L=L: make_model(encoding="zz", n_layers=L), 8,
+                               ZERO_AS_MISSING_COLS)
+        pipe.set_params(**{f"clf__{k}": v for k, v in params.items()})
+        pipe.fit(X.iloc[train_idx], y[train_idx])
+        train_ba = balanced_accuracy_score(y[train_idx], pipe.predict(X.iloc[train_idx]))
+        test_ba = balanced_accuracy_score(y[test_idx], pipe.predict(X.iloc[test_idx]))
+        saved = float(d["balanced_accuracy"].iloc[0])
+        print(f"Exam 0, {L} layer(s), settings {params}: training patients {train_ba:.4f} | "
+              f"test {test_ba:.4f} (saved {saved:.4f}, match: {abs(test_ba - saved) < 1e-12})")
+
+
+# --------------------------------------------------------------------------- #
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -954,7 +1065,8 @@ def main() -> None:
                                          "exp1-report", "exp2", "exp2-report", "exp5-refs",
                                          "exp5-vqc", "exp5-vqc-report", "exp6",
                                          "exp6-report", "exp6c", "exp6c-report",
-                                         "exp6d", "exp6d-report"])
+                                         "exp6d", "exp6d-report", "exp4", "exp4-report"])
+    parser.add_argument("--layers", type=int, help="number of layers for exp4 (1 or 3)")
     parser.add_argument("--enc", choices=["zz", "angle"], help="encoding for exp5-vqc")
     parser.add_argument("--run", choices=sorted(EXP6), help="exp6 run: A or B")
     parser.add_argument("--quick", action="store_true")
@@ -992,6 +1104,10 @@ def main() -> None:
         run_exp6d(args.quick)
     elif args.task == "exp6d-report":
         report_exp6d()
+    elif args.task == "exp4":
+        run_exp4(args.layers, args.quick)
+    elif args.task == "exp4-report":
+        report_exp4()
 
 
 if __name__ == "__main__":
