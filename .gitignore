@@ -29,3 +29,7 @@ scikit_learn_data/
 
 # Keep verified raw dataset tracked
 !data/raw/pima_diabetes.csv
+
+# Local dev / presentation-only files (excluded from submission repo)
+scratch_quick/
+report/SPEAKER_SCRIPT.md
