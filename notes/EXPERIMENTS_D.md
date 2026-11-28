@@ -388,3 +388,63 @@ Prediction for run D (written 2026-11-28 18:58 +0200, before run D). Written aft
 I expect the ZZ VQC with one extra trainable rotation on qubit 0 before the reading (final_rotation=True, default wiring) to score significantly higher in balanced accuracy than the main ZZ VQC on the same 5 Pima exams (61.4%), meaning compare_models gives p < 0.05, with a gain of about 9 points, to about 70%. I expect it to stay below logistic regression (74.0% on the same 5 exams).
 
 Reason (hypothesis): run C let 10 more dials affect the reading and did not help, so the number of active dials does not seem to be the limit. On moons, run A added a rotation on the reading qubit itself and raised the ZZ VQC by about 7 points. So I think the gain comes from the extra rotation on qubit 0 changing how the answer is read out, not from extra active dials.
+### Run D setup
+- **Label:** part of experiment 6, **added after seeing results** (including run C). The main 25-exam table is unchanged.
+- **Question:** on Pima, does one extra trainable rotation on the reading qubit, the change that helped on moons in run A, help the ZZ VQC? One change only.
+- **What changed:** `final_rotation=True`: one extra trainable `qml.Rot` (3 angles) on qubit 0, after the StronglyEntanglingLayers and just before measuring `<Z0>`, trained with the main weights by the same Adam optimiser (start values normal(0, 0.1), drawn after the main weights).
+- **What stayed the same:** Pima, ZZ encoding, all 8 columns (8 qubits), 2 layers, **default wiring** (`cable_ranges=None`, ranges (1, 2), not run C's chain), reading qubit 0, the usual `PARAM_GRID` (lr {0.02, 0.05} x epochs {20, 40}, 4 combinations tuned per exam by 3-fold inner GridSearchCV), seed 42, first 5 exams (`n_splits_to_run=EXPERIMENT_EVAL_SPLITS`), and every other `evaluate()` argument as in the main run. No model code was changed for this run (`final_rotation` already existed and was tested).
+- **Baselines (saved files, not re-run):** the first 5 rows of `results/vqc_zz_25.csv` (main ZZ VQC) and of `results/logreg.csv` (logistic regression); split ids 0-4 and training/test sizes match run D.
+- **Script:** `src/run_exp_d.py` (`exp6d`, `exp6d-report`), code at commit `86f650b`. A 1-exam quick check ran in a scratch folder first, was deleted, and its numbers were not used.
+- **Run:** one at a time, nothing else running from this project, 2026-11-28 19:02-19:43 +0200 (from `results/experiments/logs/exp6_pima_finalrot.txt`), inside the 60-minute cut-off. The prediction above was committed (`2666c9b`, 18:59:29) before the run started; the log records its timestamp.
+
+### Run D results (Pima, same 5 exams; mean +/- spread across exams)
+
+| Model | Balanced accuracy | Accuracy | Time per exam |
+|---|---|---|---|
+| Logistic regression (first 5 exams) | 74.00% +/- 3.83 | 74.60% | 0.2 s |
+| Main ZZ VQC (first 5 exams) | 61.43% +/- 2.76 | 64.19% | 360.6 s |
+| Run C: chain wiring (for reference) | 60.46% +/- 4.68 | 62.24% | 325.3 s |
+| **Run D: final rotation** | **62.03% +/- 5.58** | 64.20% | 487.0 s +/- 199.3 |
+
+| Comparison (balanced accuracy, compare_models, df = 4) | Difference | p-value | Verdict (as returned) |
+|---|---|---|---|
+| Run D vs main ZZ VQC | +0.60 points | 0.9178 | no significant difference found |
+| Run D vs logistic regression | -11.97 points | 0.1213 | no significant difference found |
+
+Full table: `results/experiments/exp6_pima_finalrot_comparison.csv` (recomputed from the saved CSVs; identical). With only 5 exams these tests have little power.
+
+Per exam (balanced accuracy) and winning settings:
+
+| Exam | Main ZZ VQC | Run D | Run D settings | Run D time |
+|---|---|---|---|---|
+| 0 | 0.584 | 0.663 | 40 epochs, lr 0.05 | 318 s |
+| 1 | 0.652 | 0.525 | 40, 0.02 | 736 s |
+| 2 | 0.624 | 0.641 | 40, 0.02 | 662 s |
+| 3 | 0.591 | 0.654 | 40, 0.02 | 311 s |
+| 4 | 0.621 | 0.618 | 40, 0.02 | 408 s |
+
+Run D was higher in 3 exams and lower in 2 (exam 1 by about 13 points), and chose 40 rounds in all 5 exams.
+
+Underfitting check, exam 0 only: run D's winning model was rebuilt on its 614 training patients (same pipeline and seed; the rebuilt model's test score matched the saved one exactly, 0.6633) and scored on those same patients.
+
+| Model (exam 0 settings) | Balanced accuracy on its own training patients | On test patients |
+|---|---|---|
+| Main ZZ VQC (20 epochs, lr 0.02; from the earlier diagnostic in `notes/DESIGN_D.md`) | 0.604 | 0.584 |
+| Run D (40 epochs, lr 0.05) | 0.6605 | 0.6633 |
+
+No figure was made for run D.
+
+### Run D against my prediction
+Prediction (written 2026-11-28 18:58 +0200, before run D): "I expect the ZZ VQC with one extra trainable rotation on qubit 0 before the reading (final_rotation=True, default wiring) to score significantly higher in balanced accuracy than the main ZZ VQC on the same 5 Pima exams (61.4%), meaning compare_models gives p < 0.05, with a gain of about 9 points, to about 70%. I expect it to stay below logistic regression (74.0% on the same 5 exams)."
+- **Did not hold:** run D scored 62.03%, +0.60 points against the main ZZ VQC, no significant difference found (p = 0.9178), not the predicted gain of about 9 points.
+- **Below logistic regression, as predicted:** 11.97 points below, but with 5 exams the difference is not significant (p = 0.1213).
+
+### Run D: what this means (2-3 sentences)
+On Pima, the extra rotation on the reading qubit did not raise the ZZ VQC: run D and the main ZZ VQC are within about 1 point (no significant difference found), as was run C, and on exam 0 run D scores about the same on its own training patients as on test patients (0.661 and 0.663), so it still underfits. So neither run C (more dials reaching the reading) nor run D (a change to the reading itself) reproduced run A's gain from the moons data on Pima. **Hypothesis, not shown:** on Pima the limit may be how well the ZZ encoding separates the patients rather than how the answer is read out, which would fit experiment 3 (the angle encoding reached about 70% with the same trainable layers), but none of these runs tests that directly.
+
+### Run D: honest limits
+- Added after seeing results (experiment 6 runs A, B and C); this is the fourth follow-up run after the main results, and with 5 exams any single follow-up could come out positive or negative by chance.
+- 5 exams only, so low power: a real difference of a few points could come out as "no significant difference found".
+- Training time varied a lot between exams (311 to 736 s; exams 1 and 2 took about twice as long as the others). The cause is **unverified** (possibly other activity on the laptop during those exams), so run D's time per exam is a noisy measurement.
+- The underfitting check is exam 0 only, and run D and the main run chose different settings on exam 0 (40 epochs, lr 0.05 against 20 epochs, lr 0.02).
+- Only the ZZ encoding was run with the final rotation on Pima.
