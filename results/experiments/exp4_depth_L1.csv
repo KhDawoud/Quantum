@@ -1,0 +1,6 @@
+split,n_train,n_test,accuracy,balanced_accuracy,macro_f1,train_time_sec,best_params,selected_features
+0,614,154,0.6103896103896104,0.602037037037037,0.5928080380750925,262.7527633000864,"{""epochs"": 40, ""lr"": 0.05}","preg,plas,pres,skin,insu,mass,pedi,age"
+1,614,154,0.551948051948052,0.4974074074074074,0.4967558607624911,173.683396599954,"{""epochs"": 40, ""lr"": 0.02}","preg,plas,pres,skin,insu,mass,pedi,age"
+2,614,154,0.577922077922078,0.5387037037037037,0.5385182794707483,166.531687199953,"{""epochs"": 40, ""lr"": 0.05}","preg,plas,pres,skin,insu,mass,pedi,age"
+3,615,153,0.6143790849673203,0.5586792452830189,0.559508124725516,154.47788759996183,"{""epochs"": 20, ""lr"": 0.02}","preg,plas,pres,skin,insu,mass,pedi,age"
+4,615,153,0.5555555555555556,0.5314150943396226,0.5279491833030853,156.96438250003848,"{""epochs"": 20, ""lr"": 0.05}","preg,plas,pres,skin,insu,mass,pedi,age"

@@ -1,0 +1,12 @@
+Results for 'exp4_depth_L3' (5 splits, 8 features, quick=False)
+  Always-guess floor : 65.10%
+  Accuracy           : 63.41% +/- 6.10%
+  Balanced accuracy  : 60.14% +/- 5.29%
+  Macro F1           : 59.91% +/- 5.69%
+  Train time / split : 1466.8956s +/- 1510.4497s
+  Saved CSV          : C:\Users\Lenovo\dev\Quantum Computing Competition\Quantum\results\experiments\exp4_depth_L3.csv
+  Started            : 2026-11-28 20:20 +0200
+  Finished           : 2026-11-28 22:22 +0200
+  Winning settings   : ['{"epochs": 20, "lr": 0.05}', '{"epochs": 40, "lr": 0.05}', '{"epochs": 20, "lr": 0.02}', '{"epochs": 20, "lr": 0.02}', '{"epochs": 40, "lr": 0.05}']
+  Settings grid      : {"lr": [0.02, 0.05], "epochs": [20, 40]}
+  Prediction written : 2026-11-28 19:59 (as written in notes/EXPERIMENTS_D.md; date added from the day)
