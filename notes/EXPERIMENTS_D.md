@@ -448,3 +448,11 @@ On Pima, the extra rotation on the reading qubit did not raise the ZZ VQC: run D
 - Training time varied a lot between exams (311 to 736 s; exams 1 and 2 took about twice as long as the others). The cause is **unverified** (possibly other activity on the laptop during those exams), so run D's time per exam is a noisy measurement.
 - The underfitting check is exam 0 only, and run D and the main run chose different settings on exam 0 (40 epochs, lr 0.05 against 20 epochs, lr 0.02).
 - Only the ZZ encoding was run with the final rotation on Pima.
+
+Prediction for experiment 4 (19:59, after seeing the live-dial counts at 1 and 3 layers (14, 28, 51), before any depth run; after seeing the main results and experiment 6).
+I expect neither 1 nor 3 layers to change the ZZ VQC's balanced accuracy on Pima by 4 points or more from 2 layers (61.4%, first 5 exams); within 3 points means no clear change.
+
+1 layer (14 live dials): about the same as 2 layers or slightly lower.
+3 layers (51 live dials): about the same on test patients, but possibly a higher score on its own training patients for exam 0, since the earlier 20-patient check showed deeper circuits fit training data better.
+
+Reason (hypothesis): run C added live dials (28 to 38) with no effect, and run D's readout rotation also had none, while changing the encoding did (experiment 3). So I think the ZZ encoding is the main limit on Pima, not the depth. Note: in PennyLane's default, going to 3 layers also adds a new cable pattern (spacing 3), so this experiment changes depth and wiring together. If 3 layers rises by 4 points or more, I'll conclude depth (or the wiring that comes with it) was also a limit.
